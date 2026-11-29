@@ -66,6 +66,7 @@ class VerificationStatus(str, Enum):
 class RejectionSource(str, Enum):
     USER = "user"
     AI = "ai"
+    MODERATOR = "moderator"
 
 
 class ModeratorAssignmentStrategy(str, Enum):

@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import (
@@ -18,7 +18,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.enums import AuctionStatus, RejectionSource, VerificationStatus
 from app.models.base import Base
 
-UTC = timezone.utc
+UTC = UTC
 
 
 class Auction(Base):
@@ -110,8 +110,11 @@ class Auction(Base):
     ) -> None:
         if not reason.strip():
             raise ValueError("A rejection reason is required")
-        if source == RejectionSource.USER and rejected_by_id is None:
-            raise ValueError("A user rejection requires rejected_by_id")
+        if (
+            source in (RejectionSource.USER, RejectionSource.MODERATOR)
+            and rejected_by_id is None
+        ):
+            raise ValueError("A human rejection requires rejected_by_id")
         if source == RejectionSource.AI and rejected_by_id is not None:
             raise ValueError("An AI rejection cannot have rejected_by_id")
 

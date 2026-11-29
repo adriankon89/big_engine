@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import InvalidTokenError
 from app.core.jwt import decode_access_token
 from app.database import get_db
-from app.enums import Role
+from app.enums import Role, UserStatus
 from app.models.user import User
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/login")
@@ -45,6 +45,12 @@ def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token has been invalidated (password changed)",
             headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if user.status != UserStatus.ACTIVE:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User account is not active",
         )
 
     return user

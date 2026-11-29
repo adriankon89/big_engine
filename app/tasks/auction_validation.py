@@ -6,9 +6,11 @@ from sqlalchemy.orm import selectinload
 
 from app.celery_app import celery_app
 from app.config import get_settings
+from app.core.exceptions import AuctionRejectionConflictError
 from app.database import SessionLocal
 from app.enums import AuctionStatus, RejectionSource, VerificationStatus
 from app.models.auction import Auction
+from app.services.auction_rejection_service import AuctionRejectionService
 from app.services.auction_validator.base import (
     AuctionValidationResult,
     AuctionValidator,
@@ -58,12 +60,20 @@ def auction_validation(self, auction_id: int) -> dict[str, object]:
             raise self.retry(exc=exc)
 
         if not validation_result.is_valid:
-            auction.reject(
-                source=RejectionSource.AI,
-                reason=validation_result.reason,
-            )
-
-        db.commit()
+            try:
+                rejected_auction = AuctionRejectionService(db).reject_auction(
+                    auction_id=auction.id,
+                    source=RejectionSource.AI,
+                    reason=validation_result.reason,
+                    expected_status=VerificationStatus.PENDING,
+                )
+            except AuctionRejectionConflictError:
+                return {"auction_id": auction.id, "status": "already_processed"}
+            if rejected_auction is None:
+                return {"error": "auction_not_found", "auction_id": auction_id}
+            auction = rejected_auction
+        else:
+            db.commit()
 
         return {
             "auction_id": auction.id,

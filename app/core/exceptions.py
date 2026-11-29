@@ -37,6 +37,10 @@ class AuctionAppealNotFoundError(Exception):
         super().__init__(f"Appeal {appeal_id} not found")
 
 
+class AuctionRejectionConflictError(ValueError):
+    pass
+
+
 class UploadValidationError(BadRequestException):
     pass
 

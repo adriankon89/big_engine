@@ -24,6 +24,7 @@ from app.schemas.auction import (
 )
 from app.schemas.moderation import ModeratorAuctionFilterParams
 from app.schemas.pagination import PaginatedResponse
+from app.services.auction_rejection_service import AuctionRejectionService
 from app.services.file_storage import FileStorage
 from app.services.moderator_assignment_service import ModeratorAssignmentService
 from app.services.pagination import paginate
@@ -42,6 +43,7 @@ class AuctionService:
         self.db: Session = db
         self.storage = storage
         self.moderator_assignment = moderator_assignment
+        self.rejection_service = AuctionRejectionService(db)
 
     def list(self) -> list[Auction]:
         return list(self.db.query(Auction).all())
@@ -210,15 +212,10 @@ class AuctionService:
         moderator_id: int,
         reason: str,
     ) -> Auction | None:
-        auction: Auction | None = self.get(auction_id)
-        if auction is None:
-            return None
-
-        auction.reject(
-            source=RejectionSource.USER,
+        return self.rejection_service.reject_auction(
+            auction_id=auction_id,
+            source=RejectionSource.MODERATOR,
             reason=reason,
+            expected_status=VerificationStatus.MANUAL_REVIEW,
             rejected_by_id=moderator_id,
         )
-        self.db.commit()
-        self.db.refresh(auction)
-        return auction
