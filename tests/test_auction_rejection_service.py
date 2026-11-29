@@ -2,8 +2,8 @@ import unittest
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import create_engine, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import create_engine, event, func, select
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.exceptions import AuctionRejectionConflictError
 from app.enums import (
@@ -68,6 +68,8 @@ class AuctionRejectionServiceTests(unittest.TestCase):
 
         self.assertIsNotNone(rejected)
         self.assertEqual(rejected.verification_status, VerificationStatus.REJECTED)
+        self.assertEqual(rejected.rejection_reason, "Current rejection")
+        self.assertEqual(rejected.rejection_source, RejectionSource.AI)
         self.assertEqual(self.seller.status, UserStatus.SUSPENDED)
         self.assertEqual(self.seller.token_version, original_token_version + 1)
         self.assertEqual(self._recent_rejection_count(), 3)
@@ -142,6 +144,48 @@ class AuctionRejectionServiceTests(unittest.TestCase):
         self.assertIsNotNone(rejected)
         self.assertEqual(rejected.rejection_source, RejectionSource.MODERATOR)
         self.assertEqual(rejected.rejected_by_id, self.seller.id)
+
+    def test_rejection_properties_batch_load_history(self) -> None:
+        auctions = [
+            self._auction(VerificationStatus.REJECTED),
+            self._auction(VerificationStatus.REJECTED),
+        ]
+        self.db.add_all(auctions)
+        self.db.flush()
+        for index, auction in enumerate(auctions):
+            self.db.add(
+                AuctionRejection.create(
+                    auction_id=auction.id,
+                    seller_id=self.seller.id,
+                    source=RejectionSource.AI,
+                    reason=f"Reason {index}",
+                )
+            )
+        self.db.commit()
+        auction_ids = [auction.id for auction in auctions]
+        self.db.expire_all()
+
+        statements: list[str] = []
+
+        def capture_selects(
+            connection, cursor, statement, parameters, context, executemany
+        ):
+            if statement.lstrip().upper().startswith("SELECT"):
+                statements.append(statement)
+
+        event.listen(self.engine, "before_cursor_execute", capture_selects)
+        try:
+            loaded_auctions = self.db.scalars(
+                select(Auction)
+                .options(selectinload(Auction.rejections))
+                .where(Auction.id.in_(auction_ids))
+            ).all()
+            reasons = [auction.rejection_reason for auction in loaded_auctions]
+        finally:
+            event.remove(self.engine, "before_cursor_execute", capture_selects)
+
+        self.assertEqual(sorted(reasons), ["Reason 0", "Reason 1"])
+        self.assertEqual(len(statements), 2)
 
     def _recent_rejection_count(self) -> int:
         return self.db.scalar(

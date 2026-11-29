@@ -113,9 +113,10 @@ class AuctionServiceTests(unittest.TestCase):
         statement = db.scalars.call_args.args[0]
         sql = str(statement.compile(dialect=sqlite.dialect()))
         self.assertIn("auctions.verification_status =", sql)
-        self.assertIn("auctions.rejection_reason =", sql)
-        self.assertIn("auctions.rejection_source =", sql)
-        self.assertIn("auctions.rejected_by_id =", sql)
+        self.assertIn("auctions.review_reason =", sql)
+        self.assertIn("auction_rejections.reason =", sql)
+        self.assertIn("auction_rejections.source =", sql)
+        self.assertIn("auction_rejections.rejected_by_id =", sql)
         self.assertIn("auctions.moderator_id =", sql)
         self.assertIn("ORDER BY auctions.starts_at DESC", sql)
 

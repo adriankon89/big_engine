@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     BigInteger,
@@ -17,6 +18,11 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.enums import AuctionStatus, RejectionSource, VerificationStatus
 from app.models.base import Base
+
+if TYPE_CHECKING:
+    from app.models.auction_appeal import AuctionAppeal
+    from app.models.auction_image import AuctionImage
+    from app.models.auction_rejection import AuctionRejection
 
 UTC = UTC
 
@@ -46,13 +52,7 @@ class Auction(Base):
         default=VerificationStatus.PENDING,
         nullable=False,
     )
-    rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
-    rejection_source: Mapped[RejectionSource | None] = mapped_column(
-        Enum(RejectionSource), nullable=True
-    )
-    rejected_by_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id"), nullable=True
-    )
+    review_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     moderator_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id"), nullable=True, index=True
     )
@@ -80,6 +80,11 @@ class Auction(Base):
         uselist=False,
         cascade="all, delete-orphan",
     )
+    rejections: Mapped[list["AuctionRejection"]] = relationship(
+        back_populates="auction",
+        cascade="all, delete-orphan",
+        order_by="AuctionRejection.rejected_at, AuctionRejection.id",
+    )
 
     @property
     def status(self) -> AuctionStatus:
@@ -88,6 +93,21 @@ class Auction(Base):
     @property
     def verification_status(self) -> VerificationStatus:
         return self._verification_status
+
+    @property
+    def rejection_reason(self) -> str | None:
+        latest_rejection = self.rejections[-1] if self.rejections else None
+        return latest_rejection.reason if latest_rejection is not None else None
+
+    @property
+    def rejection_source(self) -> RejectionSource | None:
+        latest_rejection = self.rejections[-1] if self.rejections else None
+        return latest_rejection.source if latest_rejection is not None else None
+
+    @property
+    def rejected_by_id(self) -> int | None:
+        latest_rejection = self.rejections[-1] if self.rejections else None
+        return latest_rejection.rejected_by_id if latest_rejection is not None else None
 
     @property
     def allow_appeal(self) -> bool:
@@ -102,35 +122,17 @@ class Auction(Base):
 
         return datetime.now(UTC) - created_at < timedelta(days=30)
 
-    def reject(
-        self,
-        source: RejectionSource,
-        reason: str,
-        rejected_by_id: int | None = None,
-    ) -> None:
-        if not reason.strip():
-            raise ValueError("A rejection reason is required")
-        if (
-            source in (RejectionSource.USER, RejectionSource.MODERATOR)
-            and rejected_by_id is None
-        ):
-            raise ValueError("A human rejection requires rejected_by_id")
-        if source == RejectionSource.AI and rejected_by_id is not None:
-            raise ValueError("An AI rejection cannot have rejected_by_id")
-
+    def reject(self) -> None:
         self._verification_status = VerificationStatus.REJECTED
-        self.rejection_source = source
-        self.rejection_reason = reason.strip()
-        self.rejected_by_id = rejected_by_id
 
     def mark_for_manual_review(self, reason: str) -> None:
         self._verification_status = VerificationStatus.MANUAL_REVIEW
-        self.rejection_reason = reason
+        self.review_reason = reason
 
     def approve_manual_review(self, moderator_id: int, reason: str) -> None:
         if self._verification_status != VerificationStatus.MANUAL_REVIEW:
             raise ValueError("Only auctions in manual review can be approved")
 
         self._verification_status = VerificationStatus.APPROVED
-        self.rejection_reason = reason
+        self.review_reason = reason
         self.moderator_id = moderator_id

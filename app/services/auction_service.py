@@ -3,7 +3,7 @@ import logging
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import asc, desc, select
+from sqlalchemy import asc, desc, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.dto import UploadedFileDTO
@@ -15,6 +15,7 @@ from app.enums import (
 )
 from app.models.auction import Auction
 from app.models.auction_image import AuctionImage
+from app.models.auction_rejection import AuctionRejection
 from app.schemas.auction import (
     AuctionCreate,
     AuctionImageCreate,
@@ -167,17 +168,30 @@ class AuctionService:
     def list_auctions_for_manual_review(
         self, params: ModeratorAuctionFilterParams, current_moderator_id: int
     ) -> PaginatedResponse[AuctionsForManualReviewResponse]:
-        stmt = select(Auction)
+        stmt = select(Auction).options(selectinload(Auction.rejections))
         stmt = stmt.where(
             Auction._verification_status == VerificationStatus.MANUAL_REVIEW
         )
 
         if params.reject_reason is not None:
-            stmt = stmt.where(Auction.rejection_reason == params.reject_reason)
+            stmt = stmt.where(
+                or_(
+                    Auction.review_reason == params.reject_reason,
+                    Auction.rejections.any(
+                        AuctionRejection.reason == params.reject_reason
+                    ),
+                )
+            )
         if params.reject_source is not None:
-            stmt = stmt.where(Auction.rejection_source == params.reject_source)
+            stmt = stmt.where(
+                Auction.rejections.any(AuctionRejection.source == params.reject_source)
+            )
         if params.rejected_by_id is not None:
-            stmt = stmt.where(Auction.rejected_by_id == params.rejected_by_id)
+            stmt = stmt.where(
+                Auction.rejections.any(
+                    AuctionRejection.rejected_by_id == params.rejected_by_id
+                )
+            )
         if params.moderator_id is not None:
             stmt = stmt.where(Auction.moderator_id == params.moderator_id)
         if params.show_mine:

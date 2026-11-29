@@ -48,23 +48,17 @@ class AuctionRejectionService:
                     f"Auction must be {expected_status.value} before rejection"
                 )
 
-            auction.reject(
-                source=source,
-                reason=reason,
-                rejected_by_id=rejected_by_id,
-            )
-
             now = datetime.now(UTC)
-            self.db.add(
-                AuctionRejection(
-                    auction_id=auction.id,
-                    seller_id=auction.seller_id,
-                    source=source,
-                    rejected_by_id=rejected_by_id,
-                    reason=auction.rejection_reason or reason,
-                    rejected_at=now,
-                )
+            rejection = AuctionRejection.create(
+                auction_id=auction.id,
+                seller_id=auction.seller_id,
+                source=source,
+                rejected_by_id=rejected_by_id,
+                reason=reason,
+                rejected_at=now,
             )
+            auction.reject()
+            self.db.add(rejection)
             self.db.flush()
 
             recent_rejection_count = self.db.scalar(

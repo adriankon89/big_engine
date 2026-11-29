@@ -46,6 +46,7 @@ class AuctionRead(BaseModel):
 
 class AuctionReviewRead(AuctionRead):
     verification_status: VerificationStatus
+    review_reason: str | None
     rejection_reason: str | None
     rejection_source: RejectionSource | None
     rejected_by_id: int | None
