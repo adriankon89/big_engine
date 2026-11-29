@@ -23,7 +23,6 @@ from app.models.user import User
 from app.schemas.auction import (
     AuctionCreate,
     AuctionRead,
-    AuctionRejectRequest,
     AuctionReviewRead,
 )
 from app.services.auction_service import AuctionService
@@ -61,27 +60,6 @@ def get_auction(
     ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="Access denied"
-        )
-    return auction
-
-
-@router.post(
-    "/auctions/{auction_id}/reject",
-    response_model=AuctionReviewRead,
-    status_code=status.HTTP_200_OK,
-)
-@limiter.limit("20/minute")
-def reject_auction(
-    request: Request,
-    auction_id: int,
-    payload: AuctionRejectRequest,
-    auction_service: Annotated[AuctionService, Depends(get_auction_service)],
-    moderator: Annotated[User, Depends(require_roles(Role.ADMIN, Role.MODERATOR))],
-):
-    auction = auction_service.reject(auction_id, payload.reason, moderator)
-    if auction is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Auction not found"
         )
     return auction
 
