@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, status
 
-from app.auth.dependencies import get_current_user, require_role
+from app.auth.dependencies import get_current_user, require_role, require_roles
 from app.dependencies import (
     get_auction_appeal_service,
     get_auction_service,
@@ -64,7 +64,7 @@ def create_auction_appeal(
 @router.get(
     "",
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(require_role(Role.ADMIN))],
+    dependencies=[Depends(require_roles(Role.ADMIN, Role.MODERATOR))],
 )
 def list_users(
     params: Annotated[UserFilterParams, Depends()],
