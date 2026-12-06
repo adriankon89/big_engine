@@ -3,7 +3,7 @@ import logging
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import asc, desc, or_, select
+from sqlalchemy import asc, desc, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.exceptions import NoPermissionException, UploadValidationError
@@ -110,11 +110,25 @@ class AuctionService:
     ) -> Auction:
         if SellerAccountStatus(seller_account.status) != SellerAccountStatus.ACTIVE:
             raise NoPermissionException("Seller account is suspended")
-        image_limit = SellerPlan(seller_account.plan).max_images_per_auction
-        if len(images) > image_limit:
-            raise UploadValidationError(
-                f"A maximum of {image_limit} files is allowed."
+
+        seller_plan = SellerPlan(seller_account.plan)
+        auction_limit = seller_plan.max_auctions_per_seller_account
+        auction_count = (
+            self.db.scalar(
+                select(func.count(Auction.id)).where(
+                    Auction.seller_account_id == seller_account.id
+                )
             )
+            or 0
+        )
+        if auction_count >= auction_limit:
+            raise UploadValidationError(
+                f"A maximum of {auction_limit} auctions is allowed for this seller account."
+            )
+
+        image_limit = seller_plan.max_images_per_auction
+        if len(images) > image_limit:
+            raise UploadValidationError(f"A maximum of {image_limit} files is allowed.")
 
         auction_data: builtins.dict[builtins.str, Any] = payload.model_dump(
             exclude={"images"}

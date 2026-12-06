@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, ForeignKey, String, func
+from sqlalchemy import DateTime, ForeignKey, Index, String, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.enums import SellerAccountStatus, SellerMembershipRole
@@ -48,6 +48,15 @@ class SellerAccount(Base):
 
 class SellerMembership(Base):
     __tablename__ = "seller_memberships"
+    __table_args__ = (
+        Index(
+            "uq_seller_memberships_owner_user_id",
+            "user_id",
+            unique=True,
+            postgresql_where=text("role = 'owner'"),
+            sqlite_where=text("role = 'owner'"),
+        ),
+    )
 
     seller_account_id: Mapped[int] = mapped_column(
         ForeignKey("seller_accounts.id", ondelete="CASCADE"),

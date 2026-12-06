@@ -78,6 +78,44 @@ class SellerPlanTests(unittest.TestCase):
 
             self.assertEqual(SellerPlan(account.plan), SellerPlan.BROWN)
 
+    def test_auction_limit_comes_from_seller_account_plan(self) -> None:
+        expected_limits = {
+            SellerPlan.BROWN: 10,
+            SellerPlan.SILVER: 20,
+            SellerPlan.GOLD: 30,
+            SellerPlan.PLATINUM: 50,
+        }
+
+        for plan, expected_limit in expected_limits.items():
+            with self.subTest(plan=plan):
+                account = SellerAccount(
+                    id=1,
+                    name="Seller",
+                    plan=plan,
+                    status=SellerAccountStatus.ACTIVE,
+                )
+                db = MagicMock()
+                db.scalar.return_value = expected_limit
+
+                service = AuctionService(
+                    db=db,
+                    storage=MagicMock(),
+                    moderator_assignment=MagicMock(),
+                )
+
+                with self.assertRaisesRegex(
+                    UploadValidationError,
+                    f"A maximum of {expected_limit} auctions is allowed",
+                ):
+                    service.create(
+                        payload=MagicMock(),
+                        images=[],
+                        seller_account=account,
+                        created_by_user_id=1,
+                    )
+
+                db.add.assert_not_called()
+
     def test_auction_image_limit_comes_from_seller_account_plan(self) -> None:
         storage = MagicMock()
         service = AuctionService(

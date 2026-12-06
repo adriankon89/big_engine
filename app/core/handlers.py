@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from app.core.exceptions import (
     BadRequestException,
     NoPermissionException,
+    SellerAccountLimitExceededError,
     UserAlreadyExistsError,
     UserNotFoundError,
 )
@@ -41,6 +42,15 @@ async def user_already_exists_handler(request: Request, exc: Exception) -> JSONR
     )
 
 
+async def seller_account_limit_handler(
+    request: Request, exc: SellerAccountLimitExceededError
+) -> JSONResponse:
+    log_client_error(request, status.HTTP_409_CONFLICT)
+    return JSONResponse(
+        status_code=status.HTTP_409_CONFLICT, content={"detail": str(exc)}
+    )
+
+
 async def user_not_found_handler(request: Request, exc: Exception) -> JSONResponse:
     log_client_error(request, status.HTTP_404_NOT_FOUND)
     return JSONResponse(
@@ -66,5 +76,8 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(404, custom_404_handler)
     app.add_exception_handler(BadRequestException, bad_request_handler)
     app.add_exception_handler(UserAlreadyExistsError, user_already_exists_handler)
+    app.add_exception_handler(
+        SellerAccountLimitExceededError, seller_account_limit_handler
+    )
     app.add_exception_handler(UserNotFoundError, user_not_found_handler)
     app.add_exception_handler(NoPermissionException, permission_denied_handler)

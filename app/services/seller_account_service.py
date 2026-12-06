@@ -1,6 +1,8 @@
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.exceptions import SellerAccountLimitExceededError
 from app.enums import SellerMembershipRole
 from app.models.seller_account import SellerAccount, SellerMembership
 from app.value_objects.seller_plan import SellerPlan
@@ -14,6 +16,14 @@ class SellerAccountService:
         normalized_name = name.strip()
         if not normalized_name:
             raise ValueError("A seller account name is required")
+
+        owner_membership = select(SellerMembership.seller_account_id).where(
+            SellerMembership.user_id == user_id,
+            SellerMembership.role == SellerMembershipRole.OWNER,
+        )
+        if self.db.scalar(owner_membership) is not None:
+            raise SellerAccountLimitExceededError()
+
         account = SellerAccount(
             name=normalized_name,
             plan=SellerPlan.BROWN,
@@ -24,8 +34,14 @@ class SellerAccountService:
                 )
             ],
         )
-        self.db.add(account)
-        self.db.commit()
+        try:
+            self.db.add(account)
+            self.db.commit()
+        except IntegrityError as error:
+            self.db.rollback()
+            if self.db.scalar(owner_membership) is not None:
+                raise SellerAccountLimitExceededError() from error
+            raise
         self.db.refresh(account)
         return account
 

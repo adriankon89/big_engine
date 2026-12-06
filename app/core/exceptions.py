@@ -4,6 +4,11 @@ class UserAlreadyExistsError(Exception):
         super().__init__(f"User with email {email} already exists")
 
 
+class SellerAccountLimitExceededError(Exception):
+    def __init__(self) -> None:
+        super().__init__("A user can create only one seller account")
+
+
 class InvalidTokenError(Exception):
     def __init__(self, message: str = "Invalid or expired token"):
         self.message = message
