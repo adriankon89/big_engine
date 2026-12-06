@@ -17,11 +17,11 @@ class User(Base):
     status: Mapped[UserStatus] = mapped_column(
         String(50), default=UserStatus.ACTIVE, server_default=UserStatus.ACTIVE
     )
-    hashed_password: Mapped[str] = mapped_column(String(200))
     role: Mapped[Role] = mapped_column(String(50), default=Role.USER)
     token_version: Mapped[int] = mapped_column(
         default=1, server_default="1", nullable=False
     )
+    hashed_password: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
