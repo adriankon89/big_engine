@@ -23,7 +23,11 @@ if TYPE_CHECKING:
 class AuctionRejection(Base):
     __tablename__ = "auction_rejections"
     __table_args__ = (
-        Index("ix_auction_rejections_seller_rejected_at", "seller_id", "rejected_at"),
+        Index(
+            "ix_auction_rejections_seller_account_rejected_at",
+            "seller_account_id",
+            "rejected_at",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -32,7 +36,9 @@ class AuctionRejection(Base):
         ForeignKey("auctions.id", ondelete="CASCADE"),
         nullable=False,
     )
-    seller_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    seller_account_id: Mapped[int] = mapped_column(
+        ForeignKey("seller_accounts.id"), nullable=False
+    )
     source: Mapped[RejectionSource] = mapped_column(
         Enum(RejectionSource, name="rejectionsource"), nullable=False
     )
@@ -53,7 +59,7 @@ class AuctionRejection(Base):
         cls,
         *,
         auction_id: int,
-        seller_id: int,
+        seller_account_id: int,
         source: RejectionSource,
         reason: str,
         rejected_by_id: int | None = None,
@@ -72,7 +78,7 @@ class AuctionRejection(Base):
 
         return cls(
             auction_id=auction_id,
-            seller_id=seller_id,
+            seller_account_id=seller_account_id,
             source=source,
             rejected_by_id=rejected_by_id,
             reason=normalized_reason,

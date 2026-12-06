@@ -6,10 +6,12 @@ from app.auth.dependencies import get_current_user, require_role, require_roles
 from app.dependencies import (
     get_auction_appeal_service,
     get_auction_service,
+    get_current_seller_account,
     get_user_service,
 )
 from app.enums import Role
 from app.infrastructure.rate_limiter import limiter
+from app.models.seller_account import SellerAccount
 from app.models.user import User
 from app.schemas.auction import (
     CreateAuctionAppealRequest,
@@ -39,11 +41,13 @@ router = APIRouter(prefix="/users")
     status_code=status.HTTP_200_OK,
 )
 def get_my_auctions(
-    current_user: Annotated[User, Depends(get_current_user)],
     auction_service: Annotated[AuctionService, Depends(get_auction_service)],
+    seller_account: Annotated[
+        SellerAccount, Depends(get_current_seller_account)
+    ],
     params: MyAuctionFilterParams,
 ) -> PaginatedResponse[MyAuctionRead]:
-    return auction_service.list_auctions_by_seller(params, current_user.id)
+    return auction_service.list_auctions_by_seller(params, seller_account.id)
 
 
 @router.post(

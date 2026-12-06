@@ -17,17 +17,23 @@ class UploadPolicy:
 
 
 IMAGE_UPLOAD_POLICY = UploadPolicy(
-    max_files=5,
+    max_files=20,
     max_file_size_bytes=5 * MEBIBYTE,
     allowed_signatures=(b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff"),
     allowed_formats="PNG and JPEG",
 )
 
 
-def validate_uploads(uploads: Sequence[UploadFile], *, policy: UploadPolicy) -> None:
-    if len(uploads) > policy.max_files:
+def validate_uploads(
+    uploads: Sequence[UploadFile],
+    *,
+    policy: UploadPolicy,
+    max_files: int | None = None,
+) -> None:
+    file_limit = policy.max_files if max_files is None else max_files
+    if len(uploads) > file_limit:
         raise UploadValidationError(
-            f"A maximum of {policy.max_files} files is allowed."
+            f"A maximum of {file_limit} files is allowed."
         )
 
     for upload in uploads:

@@ -15,10 +15,15 @@ from pydantic import ValidationError
 
 from app.auth.dependencies import get_current_user, require_roles
 from app.core.upload_validation import IMAGE_UPLOAD_POLICY, validate_uploads
-from app.dependencies import get_auction_service
+from app.dependencies import (
+    get_auction_service,
+    get_current_seller_account,
+    get_seller_account_service,
+)
 from app.dto import UploadedFileDTO
 from app.enums import Role
 from app.infrastructure.rate_limiter import limiter
+from app.models.seller_account import SellerAccount
 from app.models.user import User
 from app.schemas.auction import (
     AuctionCreate,
@@ -26,6 +31,7 @@ from app.schemas.auction import (
     AuctionReviewRead,
 )
 from app.services.auction_service import AuctionService
+from app.services.seller_account_service import SellerAccountService
 
 router = APIRouter()
 
@@ -47,6 +53,9 @@ def get_auctions(
 def get_auction(
     auction_id: int,
     auction_service: Annotated[AuctionService, Depends(get_auction_service)],
+    seller_account_service: Annotated[
+        SellerAccountService, Depends(get_seller_account_service)
+    ],
     current_user: Annotated[User, Depends(get_current_user)],
 ):
     auction = auction_service.get(auction_id)
@@ -54,7 +63,11 @@ def get_auction(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Auction not found"
         )
-    if auction.seller_id != current_user.id and current_user.role not in (
+    is_seller_member = seller_account_service.is_member(
+        user_id=current_user.id,
+        seller_account_id=auction.seller_account_id,
+    )
+    if not is_seller_member and current_user.role not in (
         Role.ADMIN,
         Role.MODERATOR,
     ):
@@ -86,6 +99,9 @@ def create_auction(
     request: Request,
     auction_data: Annotated[str, Form(description="JSON string of AuctionCreate")],
     auction_service: Annotated[AuctionService, Depends(get_auction_service)],
+    seller_account: Annotated[
+        SellerAccount, Depends(get_current_seller_account)
+    ],
     current_user: Annotated[User, Depends(get_current_user)],
     images: Annotated[list[UploadFile] | None, File()] = None,
 ):
@@ -117,7 +133,10 @@ def create_auction(
     ]
 
     auction = auction_service.create(
-        payload=payload, images=file_dtos, userId=current_user.id
+        payload=payload,
+        images=file_dtos,
+        seller_account=seller_account,
+        created_by_user_id=current_user.id,
     )
     return {
         "message": "Auction created",

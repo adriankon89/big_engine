@@ -36,3 +36,7 @@ class User(Base):
     wallet: Mapped["Wallet | None"] = relationship(
         "Wallet", back_populates="user", uselist=False
     )
+    seller_memberships: Mapped[list["SellerMembership"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )

@@ -17,12 +17,13 @@ from app.enums import (
 from app.models.auction import Auction
 from app.schemas.auction import CreateAuctionAppealRequest, MyAuctionFilterParams
 from app.schemas.moderation import ModeratorAuctionFilterParams
+from app.services.auction_appeal_service import AuctionAppealService
 from app.services.auction_service import AuctionService
 
 
 class AuctionServiceTests(unittest.TestCase):
-    def test_list_for_seller_filters_by_seller_id(self) -> None:
-        seller_id = 7
+    def test_list_for_seller_filters_by_seller_account_id(self) -> None:
+        seller_account_id = 7
         params = MyAuctionFilterParams(
             page=2,
             page_size=10,
@@ -52,7 +53,7 @@ class AuctionServiceTests(unittest.TestCase):
             db=db, storage=MagicMock(), moderator_assignment=MagicMock()
         )
 
-        result = service.list_auctions_by_seller(params, seller_id)
+        result = service.list_auctions_by_seller(params, seller_account_id)
 
         self.assertEqual(len(result.items), 1)
         self.assertEqual(result.items[0].id, 1)
@@ -63,13 +64,13 @@ class AuctionServiceTests(unittest.TestCase):
         statement = db.scalars.call_args.args[0]
         compiled = statement.compile(dialect=sqlite.dialect())
         sql = str(compiled)
-        self.assertIn("auctions.seller_id =", sql)
+        self.assertIn("auctions.seller_account_id =", sql)
         self.assertIn("auctions.status =", sql)
         self.assertIn("auctions.verification_status =", sql)
         self.assertIn("ORDER BY auctions.starts_at DESC", sql)
         self.assertIn("LIMIT", sql)
         self.assertIn("OFFSET", sql)
-        self.assertIn(seller_id, compiled.params.values())
+        self.assertIn(seller_account_id, compiled.params.values())
         self.assertIn(params.offset, compiled.params.values())
         self.assertIn(params.page_size, compiled.params.values())
 
@@ -82,7 +83,7 @@ class AuctionServiceTests(unittest.TestCase):
             db=db, storage=MagicMock(), moderator_assignment=MagicMock()
         )
 
-        result = service.list_auctions_by_seller(params, seller_id=7)
+        result = service.list_auctions_by_seller(params, seller_account_id=7)
 
         self.assertEqual(result.items, [])
         self.assertEqual(result.total, 0)
@@ -164,10 +165,10 @@ class AuctionServiceTests(unittest.TestCase):
                 sql = str(statement.compile(dialect=sqlite.dialect()))
                 self.assertIn(f"ORDER BY auctions.{column} ASC", sql)
 
-    def test_appeal_requires_owner_for_regular_user(self) -> None:
+    def test_appeal_requires_seller_account_member_for_regular_user(self) -> None:
         auction = Auction(
             id=1,
-            seller_id=7,
+            seller_account_id=7,
             title="Test",
             description="Test",
             starting_price=Decimal("1.00"),
@@ -178,7 +179,8 @@ class AuctionServiceTests(unittest.TestCase):
         auction.created_at = datetime.now()
         db = MagicMock()
         db.get.return_value = auction
-        service = AuctionService(db, MagicMock(), MagicMock())
+        db.scalar.return_value = None
+        service = AuctionAppealService(db)
         payload = CreateAuctionAppealRequest(
             auction_id=1,
             reason_code=AppealReasonCode.OTHER,
@@ -186,12 +188,12 @@ class AuctionServiceTests(unittest.TestCase):
         )
 
         with self.assertRaisesRegex(ValueError, "not the seller"):
-            service.create_auction_appeal(payload, actor_id=99, actor_role=Role.USER)
+            service.create(payload, actor_id=99, actor_role=Role.USER)
 
     def test_moderator_can_appeal_any_eligible_auction(self) -> None:
         auction = Auction(
             id=1,
-            seller_id=7,
+            seller_account_id=7,
             title="Test",
             description="Test",
             starting_price=Decimal("1.00"),
@@ -202,14 +204,15 @@ class AuctionServiceTests(unittest.TestCase):
         auction.created_at = datetime.now()
         db = MagicMock()
         db.get.return_value = auction
-        service = AuctionService(db, MagicMock(), MagicMock())
+        db.scalar.return_value = None
+        service = AuctionAppealService(db)
         payload = CreateAuctionAppealRequest(
             auction_id=1,
             reason_code=AppealReasonCode.OTHER,
             reason="Incorrect rejection",
         )
 
-        appeal = service.create_auction_appeal(
+        appeal = service.create(
             payload, actor_id=99, actor_role=Role.MODERATOR
         )
 

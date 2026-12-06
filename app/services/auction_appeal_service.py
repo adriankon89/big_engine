@@ -5,6 +5,7 @@ from app.core.exceptions import AppealAlreadyClosedError, AuctionAppealNotFoundE
 from app.enums import Role
 from app.models.auction import Auction
 from app.models.auction_appeal import AuctionAppeal
+from app.models.seller_account import SellerMembership
 from app.schemas.auction import CreateAuctionAppealRequest
 from app.schemas.auction_appeal import (
     AuctionAppealRead,
@@ -46,7 +47,15 @@ class AuctionAppealService:
         if auction is None:
             raise ValueError("Auction not found")
 
-        is_seller = auction.seller_id == actor_id
+        is_seller = (
+            self.db.scalar(
+                select(SellerMembership).where(
+                    SellerMembership.seller_account_id == auction.seller_account_id,
+                    SellerMembership.user_id == actor_id,
+                )
+            )
+            is not None
+        )
         is_privileged = actor_role in (Role.ADMIN, Role.MODERATOR)
         if not (is_seller or is_privileged):
             raise ValueError("You are not the seller of this auction")

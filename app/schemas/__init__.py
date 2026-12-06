@@ -11,6 +11,7 @@ from app.schemas.auth import LoginRequest, TokenResponse
 from app.schemas.bid import BidCreate, BidRead
 from app.schemas.moderation import ModeratorFilterParams
 from app.schemas.pagination import PaginatedResponse, PaginationParams
+from app.schemas.seller_account import SellerAccountCreate, SellerAccountRead
 from app.schemas.user import (
     AdminResetPasswordRequest,
     ChangePasswordRequest,
@@ -38,6 +39,8 @@ __all__ = [
     "MyAuctionRead",
     "PaginatedResponse",
     "PaginationParams",
+    "SellerAccountCreate",
+    "SellerAccountRead",
     "TokenResponse",
     "UserCreate",
     "UserFilterParams",

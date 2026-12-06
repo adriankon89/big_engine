@@ -33,7 +33,10 @@ class Auction(Base):
     id: Mapped[int] = mapped_column(
         BigInteger().with_variant(Integer, "sqlite"), primary_key=True
     )
-    seller_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    seller_account_id: Mapped[int] = mapped_column(
+        ForeignKey("seller_accounts.id"), index=True
+    )
+    created_by_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     title: Mapped[str] = mapped_column(String(200))
     description: Mapped[str] = mapped_column(Text)
     starting_price: Mapped[Decimal] = mapped_column(Numeric(12, 2))

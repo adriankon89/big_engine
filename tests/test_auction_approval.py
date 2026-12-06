@@ -27,7 +27,10 @@ class AuctionApprovalTests(unittest.TestCase):
                 with self.assertRaisesRegex(
                     ValueError, "Only auctions in manual review can be approved"
                 ):
-                    auction.approve_manual_review(moderator_id=12)
+                    auction.approve_manual_review(
+                        moderator_id=12,
+                        reason="Approved after review",
+                    )
 
                 self.assertEqual(auction.verification_status, verification_status)
                 self.assertIsNone(auction.moderator_id)
@@ -35,7 +38,10 @@ class AuctionApprovalTests(unittest.TestCase):
     def test_manual_review_auction_can_be_approved(self) -> None:
         auction = self._auction(VerificationStatus.MANUAL_REVIEW)
 
-        auction.approve_manual_review(moderator_id=12)
+        auction.approve_manual_review(
+            moderator_id=12,
+            reason="Approved after review",
+        )
 
         self.assertEqual(auction.verification_status, VerificationStatus.APPROVED)
         self.assertEqual(auction.moderator_id, 12)
@@ -44,7 +50,8 @@ class AuctionApprovalTests(unittest.TestCase):
     def _auction(verification_status: VerificationStatus) -> Auction:
         now = datetime.now(UTC)
         return Auction(
-            seller_id=1,
+            seller_account_id=1,
+            created_by_user_id=1,
             title="Test auction",
             description="Test description",
             starting_price=Decimal("1.00"),
@@ -59,7 +66,8 @@ class AuctionApprovalTests(unittest.TestCase):
 class AuctionAppealTests(unittest.TestCase):
     def test_appeal_eligibility(self):
         auction = Auction(
-            seller_id=1,
+            seller_account_id=1,
+            created_by_user_id=1,
             title="Test auction",
             description="Test description",
             starting_price=Decimal("1.00"),
@@ -117,7 +125,8 @@ class AuctionAppealTests(unittest.TestCase):
     def _auction(verification_status: VerificationStatus) -> Auction:
         now = datetime.now(UTC)
         return Auction(
-            seller_id=1,
+            seller_account_id=1,
+            created_by_user_id=1,
             title="Test auction",
             description="Test description",
             starting_price=Decimal("1.00"),

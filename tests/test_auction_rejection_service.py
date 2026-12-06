@@ -10,12 +10,15 @@ from app.enums import (
     AuctionStatus,
     RejectionSource,
     Role,
+    SellerAccountStatus,
+    SellerMembershipRole,
     UserStatus,
     VerificationStatus,
 )
 from app.models.auction import Auction
 from app.models.auction_rejection import AuctionRejection
 from app.models.base import Base
+from app.models.seller_account import SellerAccount, SellerMembership
 from app.models.user import User
 from app.services.auction_rejection_service import AuctionRejectionService
 
@@ -25,13 +28,25 @@ class AuctionRejectionServiceTests(unittest.TestCase):
         self.engine = create_engine("sqlite:///:memory:")
         Base.metadata.create_all(self.engine)
         self.db = Session(self.engine)
-        self.seller = User(
+        self.seller_user = User(
             email="seller@example.com",
             hashed_password="hashed",
             role=Role.USER,
             status=UserStatus.ACTIVE,
         )
-        self.db.add(self.seller)
+        self.seller = SellerAccount(
+            name="Seller",
+            status=SellerAccountStatus.ACTIVE,
+        )
+        self.db.add_all([self.seller_user, self.seller])
+        self.db.flush()
+        self.db.add(
+            SellerMembership(
+                seller_account_id=self.seller.id,
+                user_id=self.seller_user.id,
+                role=SellerMembershipRole.OWNER,
+            )
+        )
         self.db.flush()
 
     def tearDown(self) -> None:
@@ -48,7 +63,7 @@ class AuctionRejectionServiceTests(unittest.TestCase):
             self.db.add(
                 AuctionRejection(
                     auction_id=auction.id,
-                    seller_id=self.seller.id,
+                    seller_account_id=self.seller.id,
                     source=RejectionSource.AI,
                     reason="Earlier rejection",
                     rejected_at=now - timedelta(days=days_ago),
@@ -57,7 +72,7 @@ class AuctionRejectionServiceTests(unittest.TestCase):
         auction = self._auction(VerificationStatus.PENDING)
         self.db.add(auction)
         self.db.commit()
-        original_token_version = self.seller.token_version
+        original_token_version = self.seller_user.token_version
 
         rejected = AuctionRejectionService(self.db).reject_auction(
             auction_id=auction.id,
@@ -70,8 +85,9 @@ class AuctionRejectionServiceTests(unittest.TestCase):
         self.assertEqual(rejected.verification_status, VerificationStatus.REJECTED)
         self.assertEqual(rejected.rejection_reason, "Current rejection")
         self.assertEqual(rejected.rejection_source, RejectionSource.AI)
-        self.assertEqual(self.seller.status, UserStatus.SUSPENDED)
-        self.assertEqual(self.seller.token_version, original_token_version + 1)
+        self.assertEqual(self.seller.status, SellerAccountStatus.SUSPENDED)
+        self.assertEqual(self.seller_user.status, UserStatus.ACTIVE)
+        self.assertEqual(self.seller_user.token_version, original_token_version)
         self.assertEqual(self._recent_rejection_count(), 3)
 
     def test_rejections_older_than_seven_days_do_not_count(self) -> None:
@@ -85,14 +101,14 @@ class AuctionRejectionServiceTests(unittest.TestCase):
             [
                 AuctionRejection(
                     auction_id=old_auction.id,
-                    seller_id=self.seller.id,
+                    seller_account_id=self.seller.id,
                     source=RejectionSource.AI,
                     reason="Old rejection",
                     rejected_at=now - timedelta(days=8),
                 ),
                 AuctionRejection(
                     auction_id=recent_auction.id,
-                    seller_id=self.seller.id,
+                    seller_account_id=self.seller.id,
                     source=RejectionSource.MODERATOR,
                     rejected_by_id=2,
                     reason="Recent rejection",
@@ -109,7 +125,7 @@ class AuctionRejectionServiceTests(unittest.TestCase):
             expected_status=VerificationStatus.PENDING,
         )
 
-        self.assertEqual(self.seller.status, UserStatus.ACTIVE)
+        self.assertEqual(self.seller.status, SellerAccountStatus.ACTIVE)
         self.assertEqual(self._recent_rejection_count(), 2)
 
     def test_rejection_from_unexpected_state_is_not_recorded(self) -> None:
@@ -126,7 +142,7 @@ class AuctionRejectionServiceTests(unittest.TestCase):
             )
 
         self.assertEqual(self._recent_rejection_count(), 0)
-        self.assertEqual(self.seller.status, UserStatus.ACTIVE)
+        self.assertEqual(self.seller.status, SellerAccountStatus.ACTIVE)
 
     def test_manual_review_rejection_records_moderator(self) -> None:
         auction = self._auction(VerificationStatus.MANUAL_REVIEW)
@@ -138,12 +154,12 @@ class AuctionRejectionServiceTests(unittest.TestCase):
             source=RejectionSource.MODERATOR,
             reason="Policy violation",
             expected_status=VerificationStatus.MANUAL_REVIEW,
-            rejected_by_id=self.seller.id,
+            rejected_by_id=self.seller_user.id,
         )
 
         self.assertIsNotNone(rejected)
         self.assertEqual(rejected.rejection_source, RejectionSource.MODERATOR)
-        self.assertEqual(rejected.rejected_by_id, self.seller.id)
+        self.assertEqual(rejected.rejected_by_id, self.seller_user.id)
 
     def test_rejection_properties_batch_load_history(self) -> None:
         auctions = [
@@ -156,7 +172,7 @@ class AuctionRejectionServiceTests(unittest.TestCase):
             self.db.add(
                 AuctionRejection.create(
                     auction_id=auction.id,
-                    seller_id=self.seller.id,
+                    seller_account_id=self.seller.id,
                     source=RejectionSource.AI,
                     reason=f"Reason {index}",
                 )
@@ -190,7 +206,7 @@ class AuctionRejectionServiceTests(unittest.TestCase):
     def _recent_rejection_count(self) -> int:
         return self.db.scalar(
             select(func.count(AuctionRejection.id)).where(
-                AuctionRejection.seller_id == self.seller.id,
+                AuctionRejection.seller_account_id == self.seller.id,
                 AuctionRejection.rejected_at >= datetime.now(UTC) - timedelta(days=7),
             )
         )
@@ -198,7 +214,8 @@ class AuctionRejectionServiceTests(unittest.TestCase):
     def _auction(self, verification_status: VerificationStatus) -> Auction:
         now = datetime.now(UTC)
         return Auction(
-            seller_id=self.seller.id,
+            seller_account_id=self.seller.id,
+            created_by_user_id=self.seller_user.id,
             title="Test auction",
             description="Test description",
             starting_price=Decimal("1.00"),

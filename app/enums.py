@@ -19,6 +19,16 @@ class WalletStatus(str, Enum):
     BLOCKED = "blocked"
 
 
+class SellerAccountStatus(str, Enum):
+    ACTIVE = "active"
+    SUSPENDED = "suspended"
+
+
+class SellerMembershipRole(str, Enum):
+    OWNER = "owner"
+    MANAGER = "manager"
+
+
 # Filters sorting
 
 

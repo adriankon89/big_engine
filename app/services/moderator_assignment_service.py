@@ -9,6 +9,7 @@ from app.enums import (
 )
 from app.models.auction import Auction
 from app.models.moderator_assignment_state import ModeratorAssignmentState
+from app.models.seller_account import SellerMembership
 from app.models.user import User
 
 
@@ -21,9 +22,9 @@ class ModeratorAssignmentService:
         self.db: Session = db
         self.strategy = strategy
 
-    def next_moderator_id(self, seller_id: int) -> int | None:
+    def next_moderator_id(self, seller_account_id: int) -> int | None:
         state: ModeratorAssignmentState = self._lock_assignment_state()
-        moderator_ids: list[int] = self._get_active_moderator_ids(seller_id)
+        moderator_ids: list[int] = self._get_active_moderator_ids(seller_account_id)
         if not moderator_ids:
             return None
 
@@ -52,14 +53,22 @@ class ModeratorAssignmentService:
             raise RuntimeError("Moderator assignment state has not been initialized")
         return state
 
-    def _get_active_moderator_ids(self, seller_id: int) -> list[int]:
+    def _get_active_moderator_ids(self, seller_account_id: int) -> list[int]:
+        is_seller_member = (
+            select(SellerMembership.user_id)
+            .where(
+                SellerMembership.seller_account_id == seller_account_id,
+                SellerMembership.user_id == User.id,
+            )
+            .exists()
+        )
         moderator_ids: list[int] = list(
             self.db.scalars(
                 select(User.id)
                 .where(
                     User.role.in_([Role.ADMIN.value, Role.MODERATOR.value]),
                     User.status == UserStatus.ACTIVE.value,
-                    User.id != seller_id,
+                    ~is_seller_member,
                 )
                 .order_by(User.id)
             ).all()

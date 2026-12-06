@@ -13,7 +13,7 @@ class AuctionAppealServiceTests(unittest.TestCase):
     def test_create_allows_moderator_string_role(self) -> None:
         auction = MagicMock()
         auction.id = 4
-        auction.seller_id = 7
+        auction.seller_account_id = 7
         auction.allow_appeal = True
         db = MagicMock()
         db.get.return_value = auction
@@ -33,10 +33,11 @@ class AuctionAppealServiceTests(unittest.TestCase):
 
     def test_create_rejects_non_seller_regular_user(self) -> None:
         auction = MagicMock()
-        auction.seller_id = 7
+        auction.seller_account_id = 7
         auction.allow_appeal = True
         db = MagicMock()
         db.get.return_value = auction
+        db.scalar.return_value = None
         service = AuctionAppealService(db)
         payload = CreateAuctionAppealRequest(
             auction_id=4,
@@ -49,6 +50,27 @@ class AuctionAppealServiceTests(unittest.TestCase):
 
         db.add.assert_not_called()
         db.commit.assert_not_called()
+
+    def test_create_allows_seller_account_member(self) -> None:
+        auction = MagicMock()
+        auction.id = 4
+        auction.seller_account_id = 7
+        auction.allow_appeal = True
+        db = MagicMock()
+        db.get.return_value = auction
+        db.scalar.return_value = 7
+        service = AuctionAppealService(db)
+        payload = CreateAuctionAppealRequest(
+            auction_id=4,
+            reason_code=AppealReasonCode.OTHER,
+            reason="Incorrect decision",
+        )
+
+        appeal = service.create(payload, actor_id=12, actor_role=Role.USER)
+
+        self.assertEqual(appeal.auction_id, 4)
+        db.add.assert_called_once_with(appeal)
+        db.commit.assert_called_once()
 
     def test_review_preserves_omitted_fields_and_clears_explicit_null(self) -> None:
         appeal = AuctionAppeal(

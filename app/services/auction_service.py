@@ -6,16 +6,19 @@ from uuid import uuid4
 from sqlalchemy import asc, desc, or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.exceptions import NoPermissionException, UploadValidationError
 from app.dto import UploadedFileDTO
 from app.enums import (
     AuctionSortBy,
     RejectionSource,
+    SellerAccountStatus,
     SortOrder,
     VerificationStatus,
 )
 from app.models.auction import Auction
 from app.models.auction_image import AuctionImage
 from app.models.auction_rejection import AuctionRejection
+from app.models.seller_account import SellerAccount
 from app.schemas.auction import (
     AuctionCreate,
     AuctionImageCreate,
@@ -30,6 +33,7 @@ from app.services.file_storage import FileStorage
 from app.services.moderator_assignment_service import ModeratorAssignmentService
 from app.services.pagination import paginate
 from app.tasks.auction_validation import auction_validation
+from app.value_objects.seller_plan import SellerPlan
 
 logger = logging.getLogger(__name__)
 
@@ -50,12 +54,12 @@ class AuctionService:
         return list(self.db.query(Auction).all())
 
     def list_auctions_by_seller(
-        self, params: MyAuctionFilterParams, seller_id: int
+        self, params: MyAuctionFilterParams, seller_account_id: int
     ) -> PaginatedResponse[MyAuctionRead]:
         stmt = (
             select(Auction)
             .options(selectinload(Auction.appeal))
-            .where(Auction.seller_id == seller_id)
+            .where(Auction.seller_account_id == seller_account_id)
         )
 
         if params.status is not None:
@@ -101,8 +105,17 @@ class AuctionService:
         self,
         payload: AuctionCreate,
         images: builtins.list[UploadedFileDTO],
-        userId: int,
+        seller_account: SellerAccount,
+        created_by_user_id: int,
     ) -> Auction:
+        if SellerAccountStatus(seller_account.status) != SellerAccountStatus.ACTIVE:
+            raise NoPermissionException("Seller account is suspended")
+        image_limit = SellerPlan(seller_account.plan).max_images_per_auction
+        if len(images) > image_limit:
+            raise UploadValidationError(
+                f"A maximum of {image_limit} files is allowed."
+            )
+
         auction_data: builtins.dict[builtins.str, Any] = payload.model_dump(
             exclude={"images"}
         )
@@ -115,11 +128,12 @@ class AuctionService:
                 saved_storage_keys.append(storage_key)
 
             moderator_id: builtins.int | None = (
-                self.moderator_assignment.next_moderator_id(userId)
+                self.moderator_assignment.next_moderator_id(seller_account.id)
             )
             auction = Auction(
                 **auction_data,
-                seller_id=userId,
+                seller_account_id=seller_account.id,
+                created_by_user_id=created_by_user_id,
                 moderator_id=moderator_id,
             )
             self.db.add(auction)
@@ -159,7 +173,10 @@ class AuctionService:
         if moderator_id is None:
             logger.warning(
                 "Auction created without an assigned moderator",
-                extra={"auction_id": auction.id, "seller_id": userId},
+                extra={
+                    "auction_id": auction.id,
+                    "seller_account_id": seller_account.id,
+                },
             )
         auction_validation.delay(auction.id)
 
