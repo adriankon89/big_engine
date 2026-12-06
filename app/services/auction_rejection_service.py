@@ -61,15 +61,13 @@ class AuctionRejectionService:
             self.db.add(rejection)
             self.db.flush()
 
-            recent_rejection_count = self.db.scalar(
-                select(func.count(AuctionRejection.id)).where(
-                    AuctionRejection.seller_id == seller.id,
-                    AuctionRejection.rejected_at >= now - self.REJECTION_WINDOW,
-                )
+            recent_rejection_count = self._count_recent_rejections_for_seller(
+                seller.id, now
             )
             if (
-                recent_rejection_count or 0
-            ) >= self.REJECTION_LIMIT and seller.status != UserStatus.SUSPENDED:
+                recent_rejection_count >= self.REJECTION_LIMIT
+                and seller.status != UserStatus.SUSPENDED
+            ):
                 seller.status = UserStatus.SUSPENDED
                 seller.token_version += 1
 
@@ -79,3 +77,16 @@ class AuctionRejectionService:
         except Exception:
             self.db.rollback()
             raise
+
+    def _count_recent_rejections_for_seller(
+        self, seller_id: int, now: datetime
+    ) -> int:
+        return (
+            self.db.scalar(
+                select(func.count(AuctionRejection.id)).where(
+                    AuctionRejection.seller_id == seller_id,
+                    AuctionRejection.rejected_at >= now - self.REJECTION_WINDOW,
+                )
+            )
+            or 0
+        )
